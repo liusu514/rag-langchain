@@ -43,26 +43,14 @@ st.markdown("""
         padding: 1rem;
         border-radius: 0.5rem;
     }
-    /* 固定侧边栏宽度，禁止拖动 */
-    [data-testid="stSidebar"] {
-        min-width: 300px;
-        max-width: 300px;
-        resize: none;
+    /* 固定侧边栏宽度 */
+    section[data-testid="stSidebar"] {
+        width: 300px !important;
     }
-    [data-testid="stSidebar"] [data-testid="stSidebarResizer"] {
-        display: none;
-    }
-    /* 移除 popover 箭头 */
-    .stPopover-content::before,
-    .stPopover-content::after,
-    [data-baseweb="popover"]::before,
-    [data-baseweb="popover"]::after {
-        display: none !important;
-        content: none !important;
-    }
-    /* 隐藏 popover 的三角形指示器 */
-    div[data-testid="stPopover"] > div:first-child::after {
-        display: none !important;
+    /* 调整 popover 按钮大小 */
+    [data-testid="stSidebar"] button[kind="secondary"] {
+        min-width: 40px;
+        padding: 0.25rem 0.5rem;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -221,17 +209,11 @@ with st.sidebar:
             st.caption(f"**{group_name}**")
 
             for session in sessions:
-                # 会话项：标题 + 操作按钮
-                col1, col2 = st.columns([10, 1])
-                with col1:
-                    # 显示置顶图标
-                    pin_icon = "📌 " if session.get("is_pinned", False) else ""
-                    if st.button(
-                        f"{pin_icon}{session['title']}",
-                        key=f"session_{session['session_id']}",
-                        use_container_width=True,
-                        type="secondary"
-                    ):
+                # 会话项：使用 popover 包裹整个会话按钮
+                pin_icon = "📌 " if session.get("is_pinned", False) else ""
+                with st.popover(f"{pin_icon}{session['title']}", key=f"session_{session['session_id']}"):
+                    # 会话操作按钮
+                    if st.button("💬 打开会话", key=f"open_{session['session_id']}", use_container_width=True):
                         # 保存当前会话
                         if st.session_state.messages and st.session_state.current_session_id:
                             session_manager.save_session(
@@ -247,28 +229,25 @@ with st.sidebar:
                             rag_chain_service.clear_memory()
                             st.rerun()
 
-                with col2:
-                    # 使用 popover 实现弹出菜单
-                    with st.popover("⋯", key=f"menu_{session['session_id']}", use_container_width=True):
-                        # 置顶按钮
-                        pin_label = "取消置顶" if session.get("is_pinned", False) else "置顶"
-                        if st.button(f"📌 {pin_label}", key=f"pin_{session['session_id']}", use_container_width=True):
-                            session_manager.toggle_pin(session["session_id"])
-                            st.rerun()
+                    # 置顶按钮
+                    pin_label = "取消置顶" if session.get("is_pinned", False) else "📌 置顶"
+                    if st.button(pin_label, key=f"pin_{session['session_id']}", use_container_width=True):
+                        session_manager.toggle_pin(session["session_id"])
+                        st.rerun()
 
-                        # 重命名按钮
-                        if st.button("✏️ 重命名", key=f"rename_{session['session_id']}", use_container_width=True):
-                            st.session_state[f"renaming_{session['session_id']}"] = True
-                            st.rerun()
+                    # 重命名按钮
+                    if st.button("✏️ 重命名", key=f"rename_{session['session_id']}", use_container_width=True):
+                        st.session_state[f"renaming_{session['session_id']}"] = True
+                        st.rerun()
 
-                        # 删除按钮
-                        if st.button("🗑️ 删除", key=f"del_{session['session_id']}", use_container_width=True):
-                            session_manager.delete_session(session["session_id"])
-                            if st.session_state.current_session_id == session["session_id"]:
-                                st.session_state.messages = []
-                                st.session_state.current_session_id = None
-                                rag_chain_service.clear_memory()
-                            st.rerun()
+                    # 删除按钮
+                    if st.button("🗑️ 删除", key=f"del_{session['session_id']}", use_container_width=True):
+                        session_manager.delete_session(session["session_id"])
+                        if st.session_state.current_session_id == session["session_id"]:
+                            st.session_state.messages = []
+                            st.session_state.current_session_id = None
+                            rag_chain_service.clear_memory()
+                        st.rerun()
 
                 # 重命名输入框
                 if st.session_state.get(f"renaming_{session['session_id']}", False):
