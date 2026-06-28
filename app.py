@@ -19,10 +19,11 @@ class StreamlitCallbackHandler(StreamingStdOutCallbackHandler):
     def on_llm_new_token(self, token: str, **kwargs) -> None:
         """收到新token时更新显示"""
         self.text += token
-        self.placeholder.markdown(self.text + "▌")
+        # 使用空字符串，直接显示文本，更简洁
+        self.placeholder.markdown(self.text)
 
     def on_llm_end(self, response, **kwargs) -> None:
-        """LLM结束时移除光标"""
+        """LLM结束"""
         self.placeholder.markdown(self.text)
 
 
@@ -215,7 +216,7 @@ if prompt := st.chat_input("💬 请输入您的问题..."):
         # 创建流式输出回调处理器
         callback_handler = StreamlitCallbackHandler(message_placeholder)
 
-        with st.spinner("🤔 思考中..."):
+        with st.spinner("思考中..."):
             try:
                 # 调用RAG链（流式输出）
                 result = rag_chain_service.query_stream(prompt, callback_handler)
