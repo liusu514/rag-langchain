@@ -1,0 +1,17 @@
+{
+  "session_id": "20260628_124124",
+  "title": "你好",
+  "created_at": "2026-06-28T12:41:52.506341",
+  "updated_at": "2026-06-28T12:41:52.506341",
+  "messages": [
+    {
+      "role": "user",
+      "content": "你好"
+    },
+    {
+      "role": "assistant",
+      "content": "你好！很高兴见到你。我是MiMo，一个智能助手。有什么我可以帮助你的吗？",
+      "sources": []
+    }
+  ]
+}

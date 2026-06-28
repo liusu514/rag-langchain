@@ -3,6 +3,7 @@ from core.rag_chain import rag_chain_service
 from core.vectorstore import vectorstore_service
 from utils.document_loader import load_document
 from utils.text_splitter import split_documents
+from utils.session_manager import session_manager
 from langchain_core.callbacks import StreamingStdOutCallbackHandler
 import tempfile
 import os
@@ -19,7 +20,6 @@ class StreamlitCallbackHandler(StreamingStdOutCallbackHandler):
     def on_llm_new_token(self, token: str, **kwargs) -> None:
         """收到新token时更新显示"""
         self.text += token
-        # 使用空字符串，直接显示文本，更简洁
         self.placeholder.markdown(self.text)
 
     def on_llm_end(self, response, **kwargs) -> None:
@@ -29,8 +29,8 @@ class StreamlitCallbackHandler(StreamingStdOutCallbackHandler):
 
 # ==================== 页面配置 ====================
 st.set_page_config(
-    page_title="RAG智能对话助手",
-    page_icon="🤖",
+    page_title="知识库专业助手",
+    page_icon="📚",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -43,6 +43,15 @@ st.markdown("""
         padding: 1rem;
         border-radius: 0.5rem;
     }
+    /* 固定侧边栏宽度，禁止拖动 */
+    [data-testid="stSidebar"] {
+        min-width: 300px;
+        max-width: 300px;
+        resize: none;
+    }
+    [data-testid="stSidebar"] [data-testid="stSidebarResizer"] {
+        display: none;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -54,15 +63,16 @@ if "messages" not in st.session_state:
 if "show_sources" not in st.session_state:
     st.session_state.show_sources = True
 
+if "current_session_id" not in st.session_state:
+    st.session_state.current_session_id = None
+
 
 # ==================== 侧边栏 ====================
 with st.sidebar:
-    st.image("https://img.icons8.com/color/96/chat.png", width=64)
-    st.title("📚 知识库管理")
-    st.divider()
+    # ========== 知识库管理（第一个模块） ==========
+    st.subheader("📚 知识库管理")
 
     # 文件上传区域
-    st.subheader("上传文档")
     uploaded_files = st.file_uploader(
         "选择文件",
         type=["pdf", "txt", "docx"],
@@ -110,22 +120,19 @@ with st.sidebar:
                 except Exception as e:
                     st.error(f"❌ 处理失败: {str(e)}")
 
-    st.divider()
-
-    # 知识库概览 - 统计和文档管理放在一起
+    # 知识库概览
     doc_count = vectorstore_service.get_doc_count()
     doc_list = vectorstore_service.list_documents()
     file_count = len(doc_list)
 
     st.caption(f"📊 {doc_count} 个文档块 / {file_count} 个文件")
 
-    # 文档列表 - 使用 expander 动效
+    # 文档列表
     with st.expander("文档列表", expanded=False):
         if not doc_list:
             st.info("知识库暂无文档")
         else:
             for doc in doc_list:
-                # 每个文档用 expander 包裹，点击展开详情
                 with st.expander(f"📄 {doc['filename']}", expanded=False):
                     st.caption(f"上传时间: {doc['upload_time']} | 共 {doc['chunk_count']} 个块")
 
@@ -147,7 +154,7 @@ with st.sidebar:
                                 key=f"content_{doc['filename']}_{i}"
                             )
 
-    # 清空知识库按钮 - 随着 expander 下移
+    # 清空知识库按钮
     if st.button("清空知识库", use_container_width=True):
         st.session_state.show_clear_confirm = True
 
@@ -168,6 +175,111 @@ with st.sidebar:
 
     st.divider()
 
+    # ========== 会话管理（第二个模块） ==========
+    st.subheader("💬 会话管理")
+
+    # 新建会话按钮
+    if st.button("➕ 开启新对话", use_container_width=True):
+        # 保存当前会话（如果有内容）
+        if st.session_state.messages:
+            if st.session_state.current_session_id:
+                session_manager.save_session(
+                    st.session_state.current_session_id,
+                    st.session_state.messages
+                )
+            else:
+                session = session_manager.save_session(
+                    session_manager.generate_session_id(),
+                    st.session_state.messages
+                )
+                st.session_state.current_session_id = session["session_id"]
+
+        # 清空当前对话，开始新会话
+        st.session_state.messages = []
+        st.session_state.current_session_id = None
+        rag_chain_service.clear_memory()
+        st.rerun()
+
+    # 按时间分组显示历史会话
+    grouped_sessions = session_manager.list_sessions_grouped()
+
+    if grouped_sessions:
+        for group_name, sessions in grouped_sessions.items():
+            # 显示分组标题
+            st.caption(f"**{group_name}**")
+
+            for session in sessions:
+                # 会话项：标题 + 操作按钮
+                col1, col2 = st.columns([10, 1])
+                with col1:
+                    # 显示置顶图标
+                    pin_icon = "📌 " if session.get("is_pinned", False) else ""
+                    if st.button(
+                        f"{pin_icon}{session['title']}",
+                        key=f"session_{session['session_id']}",
+                        use_container_width=True,
+                        type="secondary"
+                    ):
+                        # 保存当前会话
+                        if st.session_state.messages and st.session_state.current_session_id:
+                            session_manager.save_session(
+                                st.session_state.current_session_id,
+                                st.session_state.messages
+                            )
+
+                        # 加载选中的会话
+                        loaded_session = session_manager.load_session(session["session_id"])
+                        if loaded_session:
+                            st.session_state.messages = loaded_session["messages"]
+                            st.session_state.current_session_id = session["session_id"]
+                            rag_chain_service.clear_memory()
+                            st.rerun()
+
+                with col2:
+                    # 使用 popover 实现弹出菜单
+                    with st.popover("⋯", key=f"menu_{session['session_id']}", use_container_width=True):
+                        # 置顶按钮
+                        pin_label = "取消置顶" if session.get("is_pinned", False) else "置顶"
+                        if st.button(f"📌 {pin_label}", key=f"pin_{session['session_id']}", use_container_width=True):
+                            session_manager.toggle_pin(session["session_id"])
+                            st.rerun()
+
+                        # 重命名按钮
+                        if st.button("✏️ 重命名", key=f"rename_{session['session_id']}", use_container_width=True):
+                            st.session_state[f"renaming_{session['session_id']}"] = True
+                            st.rerun()
+
+                        # 删除按钮
+                        if st.button("🗑️ 删除", key=f"del_{session['session_id']}", use_container_width=True):
+                            session_manager.delete_session(session["session_id"])
+                            if st.session_state.current_session_id == session["session_id"]:
+                                st.session_state.messages = []
+                                st.session_state.current_session_id = None
+                                rag_chain_service.clear_memory()
+                            st.rerun()
+
+                # 重命名输入框
+                if st.session_state.get(f"renaming_{session['session_id']}", False):
+                    new_title = st.text_input(
+                        "新标题",
+                        value=session['title'],
+                        key=f"rename_input_{session['session_id']}",
+                        label_visibility="collapsed"
+                    )
+                    rename_col1, rename_col2 = st.columns(2)
+                    with rename_col1:
+                        if st.button("✓", key=f"confirm_rename_{session['session_id']}"):
+                            if new_title.strip():
+                                session_manager.rename_session(session["session_id"], new_title.strip())
+                            st.session_state[f"renaming_{session['session_id']}"] = False
+                            st.rerun()
+                    with rename_col2:
+                        if st.button("✗", key=f"cancel_rename_{session['session_id']}"):
+                            st.session_state[f"renaming_{session['session_id']}"] = False
+                            st.rerun()
+    else:
+        st.info("💡 暂无历史会话")
+
     # 设置选项
     st.subheader("⚙️ 设置")
     st.session_state.show_sources = st.checkbox(
@@ -177,7 +289,7 @@ with st.sidebar:
 
 
 # ==================== 主界面 ====================
-st.title("🤖 RAG智能对话助手")
+st.title("📚 知识库专业助手")
 st.caption("基于 Ollama嵌入 + Chroma向量库 + 小米mimo API | 上传文档，智能问答")
 
 
@@ -216,44 +328,69 @@ if prompt := st.chat_input("💬 请输入您的问题..."):
         # 创建流式输出回调处理器
         callback_handler = StreamlitCallbackHandler(message_placeholder)
 
-        with st.spinner("思考中..."):
-            try:
-                # 调用RAG链（流式输出）
-                result = rag_chain_service.query_stream(prompt, callback_handler)
+        try:
+            # 调用RAG链（流式输出）
+            result = rag_chain_service.query_stream(prompt, callback_handler)
 
-                answer = result["answer"]
-                source_docs = result.get("source_documents", [])
+            answer = result["answer"]
+            source_docs = result.get("source_documents", [])
 
-                # 准备来源数据
-                sources = []
-                if source_docs:
-                    for doc in source_docs:
-                        sources.append({
-                            "content": doc.page_content,
-                            "source": doc.metadata.get("source", "未知")
-                        })
+            # 准备来源数据
+            sources = []
+            if source_docs:
+                for doc in source_docs:
+                    sources.append({
+                        "content": doc.page_content,
+                        "source": doc.metadata.get("source", "未知")
+                    })
 
-                # 保存到历史记录
-                st.session_state.messages.append({
-                    "role": "assistant",
-                    "content": answer,
-                    "sources": sources
-                })
+            # 保存到历史记录
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": answer,
+                "sources": sources
+            })
 
-                # 显示来源（如果开启）
-                if st.session_state.show_sources and sources:
-                    with st.expander("📎 参考来源", expanded=False):
-                        for i, source in enumerate(sources, 1):
-                            st.markdown(f"**文档 {i}:**")
-                            st.text(source["content"][:300] + "..." if len(source["content"]) > 300 else
-                                    source["content"])
-                            st.caption(f"来源: {source['source']}")
-                            st.divider()
+            # 自动保存会话
+            if not st.session_state.current_session_id:
+                session = session_manager.save_session(
+                    session_manager.generate_session_id(),
+                    st.session_state.messages
+                )
+                st.session_state.current_session_id = session["session_id"]
+            else:
+                session_manager.save_session(
+                    st.session_state.current_session_id,
+                    st.session_state.messages
+                )
 
-            except Exception as e:
-                error_msg = f"抱歉，处理您的问题时出现错误: {str(e)}"
-                message_placeholder.error(error_msg)
-                st.session_state.messages.append({
-                    "role": "assistant",
-                    "content": error_msg
-                })
+            # 显示来源（如果开启）
+            if st.session_state.show_sources and sources:
+                with st.expander("📎 参考来源", expanded=False):
+                    for i, source in enumerate(sources, 1):
+                        st.markdown(f"**文档 {i}:**")
+                        st.text(source["content"][:300] + "..." if len(source["content"]) > 300 else
+                                source["content"])
+                        st.caption(f"来源: {source['source']}")
+                        st.divider()
+
+        except Exception as e:
+            error_msg = f"抱歉，处理您的问题时出现错误: {str(e)}"
+            message_placeholder.error(error_msg)
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": error_msg
+            })
+
+            # 自动保存会话（包括错误信息）
+            if not st.session_state.current_session_id:
+                session = session_manager.save_session(
+                    session_manager.generate_session_id(),
+                    st.session_state.messages
+                )
+                st.session_state.current_session_id = session["session_id"]
+            else:
+                session_manager.save_session(
+                    st.session_state.current_session_id,
+                    st.session_state.messages
+                )
