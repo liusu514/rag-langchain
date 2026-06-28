@@ -52,6 +52,18 @@ st.markdown("""
     [data-testid="stSidebar"] [data-testid="stSidebarResizer"] {
         display: none;
     }
+    /* 移除 popover 箭头 */
+    .stPopover-content::before,
+    .stPopover-content::after,
+    [data-baseweb="popover"]::before,
+    [data-baseweb="popover"]::after {
+        display: none !important;
+        content: none !important;
+    }
+    /* 隐藏 popover 的三角形指示器 */
+    div[data-testid="stPopover"] > div:first-child::after {
+        display: none !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
