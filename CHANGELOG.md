@@ -18,6 +18,18 @@
   - 格式：`YYYY-MM-DD HH:MM:SS`
   - 方便后续追溯文档来源
 
+- **AI 流式输出**：实现打字机效果的逐字输出
+  - 自定义 `StreamlitCallbackHandler` 回调处理器
+  - 实时显示 AI 生成的每个 token
+  - 添加光标动画效果，提升用户体验
+  - 新增 `query_stream()` 方法支持流式查询
+
+- **智能问答增强**：AI 可基于自身知识回答问题
+  - 修改提示词模板，支持双重回答策略
+  - 文档有相关内容时标注 `【基于文档】`
+  - 文档无相关内容时使用 AI 自身知识回答，标注 `【基于AI知识】`
+  - 不再拒绝回答与文档无关的问题
+
 ### 🐛 问题修复
 
 - **修复 TextLoader 编码问题**：Windows 环境下 TXT 文件读取失败
@@ -27,6 +39,10 @@
 - **修复 LangChain 模块导入错误**：`ModuleNotFoundError: No module named 'langchain.chains'`
   - 原因：LangChain 1.x 重构了模块结构
   - 解决：将旧 API 导入改为使用 `langchain_classic` 包
+
+- **修复 Memory output_key 错误**：`Got multiple output keys` 错误
+  - 原因：`ConversationBufferWindowMemory` 不知道从多个输出键中选择哪个保存
+  - 解决：为 memory 组件显式设置 `output_key = "answer"`
 
 ### 🔧 配置变更
 

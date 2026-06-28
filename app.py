@@ -3,8 +3,27 @@ from core.rag_chain import rag_chain_service
 from core.vectorstore import vectorstore_service
 from utils.document_loader import load_document
 from utils.text_splitter import split_documents
+from langchain_core.callbacks import StreamingStdOutCallbackHandler
 import tempfile
 import os
+
+
+# 自定义流式输出回调处理器
+class StreamlitCallbackHandler(StreamingStdOutCallbackHandler):
+    """Streamlit流式输出回调处理器"""
+
+    def __init__(self, placeholder):
+        self.placeholder = placeholder
+        self.text = ""
+
+    def on_llm_new_token(self, token: str, **kwargs) -> None:
+        """收到新token时更新显示"""
+        self.text += token
+        self.placeholder.markdown(self.text + "▌")
+
+    def on_llm_end(self, response, **kwargs) -> None:
+        """LLM结束时移除光标"""
+        self.placeholder.markdown(self.text)
 
 
 # ==================== 页面配置 ====================
@@ -193,16 +212,16 @@ if prompt := st.chat_input("💬 请输入您的问题..."):
     with st.chat_message("assistant"):
         message_placeholder = st.empty()
 
+        # 创建流式输出回调处理器
+        callback_handler = StreamlitCallbackHandler(message_placeholder)
+
         with st.spinner("🤔 思考中..."):
             try:
-                # 调用RAG链
-                result = rag_chain_service.query(prompt)
+                # 调用RAG链（流式输出）
+                result = rag_chain_service.query_stream(prompt, callback_handler)
 
                 answer = result["answer"]
                 source_docs = result.get("source_documents", [])
-
-                # 格式化答案
-                message_placeholder.markdown(answer)
 
                 # 准备来源数据
                 sources = []
