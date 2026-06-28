@@ -1,0 +1,121 @@
+# 更新日志
+
+本文档记录 RAG 智能对话助手的所有重要更改。
+
+---
+
+## [1.1.0] - 2026-06-28
+
+### ✨ 新增功能
+
+- **文档查重功能**：上传文档时自动检测是否已存在于知识库中
+  - 使用 MD5 哈希算法为每个文档块生成唯一标识
+  - 上传重复文档时，前端显示提示信息
+  - 支持同一批次内的重复检测
+
+- **上传时间记录**：文档入库时自动记录上传时间
+  - 在文档元数据中添加 `upload_time` 字段
+  - 格式：`YYYY-MM-DD HH:MM:SS`
+  - 方便后续追溯文档来源
+
+### 🐛 问题修复
+
+- **修复 TextLoader 编码问题**：Windows 环境下 TXT 文件读取失败
+  - 原因：TextLoader 默认使用 GBK 编码，中文文件需要 UTF-8
+  - 解决：为 TextLoader 显式指定 `encoding="utf-8"`
+
+- **修复 LangChain 模块导入错误**：`ModuleNotFoundError: No module named 'langchain.chains'`
+  - 原因：LangChain 1.x 重构了模块结构
+  - 解决：将旧 API 导入改为使用 `langchain_classic` 包
+
+### 🔧 配置变更
+
+- **移除 .env 文件**：API 密钥等敏感配置改为从系统环境变量读取
+- **移除 python-dotenv 依赖**：不再需要从文件加载环境变量
+
+### 📦 依赖更新
+
+- 安装 `langchain-ollama`：Ollama 嵌入模型支持
+- 安装 `langchain-classic`：兼容旧版 LangChain API
+- 安装 `langchain-text-splitters`：文本分割器
+- 安装 `pypdf`、`docx2txt`：文档处理支持
+
+---
+
+## [1.0.0] - 2026-06-28
+
+### 🎉 初始版本
+
+#### 核心功能
+
+- **文档上传与处理**
+  - 支持 PDF、TXT、DOCX 格式文档
+  - 自动文档分割（可配置分块大小和重叠）
+
+- **向量检索**
+  - 使用 Ollama 本地嵌入模型（qwen3-embedding）
+  - Chroma 向量数据库持久化存储
+  - 基于语义相似度的智能检索
+
+- **智能问答**
+  - 集成小米 mimo API（云端 LLM）
+  - 支持多轮对话（保留最近 10 轮历史）
+  - 自定义提示词模板
+
+- **Web 界面**
+  - Streamlit 构建的交互式对话界面
+  - 侧边栏知识库管理
+  - 显示参考来源
+
+#### 技术架构
+
+| 组件 | 技术选型 | 说明 |
+|------|----------|------|
+| 前端框架 | Streamlit | 快速构建 Web 界面 |
+| RAG 框架 | LangChain | 文档处理、检索、对话链 |
+| 嵌入模型 | Ollama (qwen3-embedding) | 本地运行，免费 |
+| 向量数据库 | Chroma | 轻量级，本地持久化 |
+| 大语言模型 | 小米 mimo API | 云端调用 |
+
+---
+
+## 项目结构
+
+```
+rag-chat-assistant/
+├── app.py                    # Streamlit 主应用
+├── requirements.txt          # Python 依赖
+├── CHANGELOG.md              # 更新日志
+├── config/
+│   └── settings.py           # 全局配置
+├── core/
+│   ├── __init__.py
+│   ├── embeddings.py         # 嵌入模型封装
+│   ├── vectorstore.py        # 向量数据库（含查重、上传时间记录）
+│   ├── llm.py                # LLM API 封装
+│   └── rag_chain.py          # RAG 对话链
+├── utils/
+│   ├── __init__.py
+│   ├── document_loader.py    # 文档加载器
+│   └── text_splitter.py      # 文本分割器
+└── data/
+    ├── documents/            # 上传的原始文档
+    └── chroma_db/            # Chroma 向量数据库
+```
+
+---
+
+## 环境变量配置
+
+| 变量名 | 说明 | 示例值 |
+|--------|------|--------|
+| `OLLAMA_BASE_URL` | Ollama 服务地址 | `http://localhost:11434` |
+| `EMBEDDING_MODEL` | 嵌入模型名称 | `qwen3-embedding` |
+| `MIMO_API_KEY` | 小米 mimo API 密钥 | - |
+| `MIMO_API_BASE` | 小米 mimo API 地址 | `https://api.xiaomi.com/v1` |
+| `MIMO_MODEL` | 小米 mimo 模型名称 | `mimo-v2.5-pro` |
+| `CHROMA_PERSIST_DIR` | Chroma 数据存储目录 | `./data/chroma_db` |
+| `COLLECTION_NAME` | 向量集合名称 | `rag_collection` |
+| `CHUNK_SIZE` | 文本分块大小 | `500` |
+| `CHUNK_OVERLAP` | 分块重叠大小 | `50` |
+| `TOP_K` | 检索返回的文档数量 | `3` |
